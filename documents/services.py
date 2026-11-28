@@ -24,17 +24,41 @@ def doc_cache():
     return caches["documents"]
 
 
+ASSET_CACHE_KEY = "asset:{id}"
+ASSET_CACHE_SECONDS = 3600
+
+
 def load_asset(asset_id: str):
-    """AssetLoader for the WeasyPrint fetcher."""
+    """AssetLoader for the WeasyPrint fetcher. Images are immutable per id,
+    so they're cached in Redis to avoid reading the DB on every render."""
+    key = ASSET_CACHE_KEY.format(id=asset_id)
+    try:
+        cached = caches["default"].get(key)
+    except Exception:  # cache down: just read the DB
+        cached = None
+    if cached:
+        return cached
+
     asset = TemplateAsset.objects.filter(pk=asset_id).first()
     if asset is None:
         return None
-    try:
-        with asset.file.open("rb") as fh:
-            return fh.read(), asset.mime_type
-    except OSError:
-        logger.error("Asset %s file missing from storage", asset_id)
+    content = asset.read_bytes()
+    if content is None:
+        logger.error("Asset %s has no image data", asset_id)
         return None
+    found = (content, asset.mime_type)
+    try:
+        caches["default"].set(key, found, ASSET_CACHE_SECONDS)
+    except Exception:
+        pass
+    return found
+
+
+def forget_asset(asset_id: str):
+    try:
+        caches["default"].delete(ASSET_CACHE_KEY.format(id=asset_id))
+    except Exception:
+        pass
 
 
 def safe_file_name(requested: str | None, fallback: str, fmt: str) -> str:

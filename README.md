@@ -159,8 +159,8 @@ tests/
 - **Environment:** set every key from `.env.example` in the Render dashboard (the `.env` file is not deployed).
   `DJANGO_ALLOWED_HOSTS` = the Render domain, `TRUST_X_FORWARDED_PROTO=True`,
   `CORS_ALLOWED_ORIGINS` = the Vercel URL, `DATABASE_CONN_MAX_AGE=0` for a Neon `-pooler` host.
-- **Uploads:** attach a Render Disk and set `MEDIA_ROOT` to its mount path, or uploaded images are
-  lost on every deploy/restart.
+- **Uploads:** template images are stored in Postgres (Neon), so they survive redeploys;
+  no Render Disk or `MEDIA_ROOT` is needed. Remove any `MEDIA_ROOT` env var on Render.
 - **Fonts:** Hindi/Devanagari text needs the Noto Devanagari font on the server; if it renders as
   boxes, deploy with Docker and install `fonts-noto-core`.
 - **Frontend (Vercel):** set `VITE_API_BASE=https://<render-domain>/api/v1`.
@@ -170,7 +170,7 @@ tests/
 - Use a dedicated Redis DB for `DOCUMENTS_REDIS_URL` with `maxmemory-policy volatile-ttl`
   (or `noeviction`) so files aren't evicted before they expire. Size it as
   requests/min × TTL minutes × average file size.
-- Serve `MEDIA_ROOT` (uploaded assets) via nginx; Django only serves it in DEBUG.
+- Template images are served from the database at `/api/v1/assets/<id>/file/` (cached by browsers).
 - Behind a proxy, `client_ip` and throttling use `REMOTE_ADDR`; configure
   `NUM_PROXIES` in `REST_FRAMEWORK` so the real client IP is used.
 - Install the fonts listed in `PDF_FONTS` in the Docker image and run `fc-cache -f`.

@@ -8,7 +8,7 @@ from django.test import override_settings
 from PIL import Image
 from rest_framework.test import APITestCase
 
-from doc_templates.models import Template
+from doc_templates.models import Template, TemplateAsset
 from documents.models import GeneratedDocument
 
 TEST_CACHES = {
@@ -91,6 +91,32 @@ class ApiTests(APITestCase):
                  "x": 0, "y": 0, "w": 10, "h": 10}]}}, format="json")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("assets", resp.json()["layout"])
+
+    def test_asset_stored_in_db_and_served(self):
+        asset_id = self.upload_asset()
+        asset = TemplateAsset.objects.get(pk=asset_id)
+        self.assertIsNotNone(asset.data)
+        self.assertFalse(asset.file)  # nothing written to MEDIA_ROOT
+        listed = self.client.get(f"/api/v1/assets/{asset_id}/").json()
+        self.assertEqual(listed["url"], f"http://testserver/api/v1/assets/{asset_id}/file/")
+        resp = self.client.get(listed["url"])
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "image/png")
+        self.assertIn("immutable", resp["Cache-Control"])
+        self.assertEqual(Image.open(io.BytesIO(resp.content)).size, (60, 30))
+
+    def test_static_image_is_rendered_from_db(self):
+        from documents.services import load_asset
+        asset_id = self.upload_asset()
+        content, mime = load_asset(asset_id)
+        self.assertEqual(mime, "image/png")
+        self.assertTrue(content.startswith(b"\x89PNG"))
+        self.publish(self.create_template(asset_id))
+        url = self.client.get("/api/v1/generate/invoice/?customer_name=x&format=png&dpi=72").json()["download_url"]
+        img = Image.open(io.BytesIO(self.client.get(url).content)).convert("RGB")
+        # the red logo sits at x=110..140mm, y=5..20mm on the A5 page
+        px = img.getpixel((round(125 / 25.4 * 72), round(12 / 25.4 * 72)))
+        self.assertEqual(px[0] > 200 and px[1] < 60 and px[2] < 60, True, px)
 
     def test_asset_upload_rejects_non_images(self):
         bogus = io.BytesIO(b"<svg onload=alert(1)>")

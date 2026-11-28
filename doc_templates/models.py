@@ -6,10 +6,16 @@ from rendering.pdf import FORMATS
 
 
 class TemplateAsset(models.Model):
-    """An image uploaded for use in templates (logo, background, stamp...)."""
+    """An image uploaded for use in templates (logo, background, stamp...).
+
+    The image bytes live in the database (`data`) so uploads survive
+    redeploys on hosts with an ephemeral disk (Render). `file` is only kept
+    for images uploaded before that change and is no longer written.
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    file = models.FileField(upload_to="assets/%Y/%m/")
+    data = models.BinaryField(null=True, editable=False)
+    file = models.FileField(upload_to="assets/%Y/%m/", blank=True)
     original_name = models.CharField(max_length=255, blank=True)
     mime_type = models.CharField(max_length=50)
     width_px = models.PositiveIntegerField()
@@ -22,6 +28,17 @@ class TemplateAsset(models.Model):
 
     def __str__(self):
         return self.original_name or str(self.id)
+
+    def read_bytes(self) -> bytes | None:
+        if self.data is not None:
+            return bytes(self.data)
+        if self.file:
+            try:
+                with self.file.open("rb") as fh:
+                    return fh.read()
+            except OSError:
+                return None
+        return None
 
 
 class Template(models.Model):

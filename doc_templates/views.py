@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -44,8 +45,21 @@ class AssetViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retrie
                    mixins.DestroyModelMixin, viewsets.GenericViewSet):
     """Upload (multipart field `file`), list, get and delete template images."""
 
-    queryset = TemplateAsset.objects.all()
+    queryset = TemplateAsset.objects.defer("data")
     serializer_class = TemplateAssetSerializer
+
+    @action(detail=True, methods=["get"], url_path="file")
+    def file(self, request, pk=None):
+        """The image itself. Content never changes for an id, so cache hard."""
+        asset = get_object_or_404(TemplateAsset, pk=pk)
+        content = asset.read_bytes()
+        if content is None:
+            return Response({"detail": "Image data is missing."}, status=status.HTTP_404_NOT_FOUND)
+        resp = HttpResponse(content, content_type=asset.mime_type)
+        resp["Cache-Control"] = "public, max-age=31536000, immutable"
+        resp["X-Content-Type-Options"] = "nosniff"
+        resp["Content-Disposition"] = f'inline; filename="{asset.pk}"'
+        return resp
 
     def destroy(self, request, *args, **kwargs):
         asset = self.get_object()
@@ -57,8 +71,10 @@ class AssetViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retrie
         if used_in:
             return Response({"detail": "Asset is used by templates.", "used_in": sorted(set(used_in))},
                             status=status.HTTP_409_CONFLICT)
-        asset.file.delete(save=False)
+        if asset.file:
+            asset.file.delete(save=False)
         asset.delete()
+        services.forget_asset(asset_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

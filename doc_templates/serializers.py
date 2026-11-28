@@ -2,7 +2,7 @@ import io
 import os
 
 from django.conf import settings
-from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
 from django.utils.text import slugify
 from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework import serializers
@@ -29,7 +29,7 @@ class TemplateAssetSerializer(serializers.ModelSerializer):
 
     def get_url(self, obj):
         request = self.context.get("request")
-        url = obj.file.url
+        url = reverse("asset-file", args=[obj.pk])
         return request.build_absolute_uri(url) if request else url
 
     def validate_file(self, f):
@@ -73,7 +73,7 @@ class TemplateAssetSerializer(serializers.ModelSerializer):
             height_px=img.height,
             size_bytes=len(data),
         )
-        asset.file.save(f"{asset.id}.{ext}", SimpleUploadedFile(f"{asset.id}.{ext}", data, mime), save=False)
+        asset.data = data
         asset.save()
         return asset
 
