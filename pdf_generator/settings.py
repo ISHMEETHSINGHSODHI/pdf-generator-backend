@@ -137,6 +137,10 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS", default=["http://localhost:5173", "http://127.0.0.1:5173"]
 )
+# Regex origins, e.g. every Vercel deployment URL of the frontend project:
+#   ^https://pdf-generator-frontend-[a-z0-9-]+\.vercel\.app$
+# Separate several patterns with "|" inside one regex (commas split the list).
+CORS_ALLOWED_ORIGIN_REGEXES = env.list("CORS_ALLOWED_ORIGIN_REGEXES", default=[])
 CORS_EXPOSE_HEADERS = ["Content-Disposition", "X-Render-Ms", "X-Warnings"]
 
 # ── Cache ───────────────────────────────────────────────────────────────────
