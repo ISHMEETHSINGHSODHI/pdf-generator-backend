@@ -45,6 +45,19 @@ VALIGNS = ("top", "middle", "bottom")
 OVERFLOWS = ("wrap", "clip", "shrink")
 GROUPINGS = ("international", "indian", "none")
 
+# Value checks for variable text fields (data_type "string"). Each entry:
+# regex the normalised value must match, normaliser, human hint, sample value.
+VALIDATORS = {
+    "epic": {
+        # letters + digits (both present), 4-20 chars; no spaces or symbols
+        "regex": r"^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]{4,20}$",
+        "normalise": "upper",
+        "hint": "EPIC number: letters and digits only, e.g. PBA2405355",
+        "sample": "PBA2405355",
+    },
+}
+VALIDATE_AS = ("none", *VALIDATORS)
+
 # Query/body parameters used by the generate API itself; they can't be field keys.
 RESERVED_KEYS = {"format", "dpi", "file_name", "data", "inline"}
 
@@ -318,6 +331,11 @@ def _element(c, i, el, page_w, page_h, seen_ids, seen_keys):
                 default = None
             out["default"] = default
             out["format"] = _format_block(c, f"{p}.format", el.get("format"), dt)
+            va = _enum(c, f"{p}.validate_as", el.get("validate_as"), VALIDATE_AS, "none")
+            if va != "none" and dt != "string":
+                c.add(f"{p}.validate_as", "Format checks only apply to text (string) fields.")
+                va = "none"
+            out["validate_as"] = va
 
     elif t == "image":
         mode = out["mode"] = _enum(c, f"{p}.mode", el.get("mode"), ("static", "variable"))
@@ -476,6 +494,9 @@ def fields_schema(layout: dict) -> list[dict]:
             item["default"] = e["default"]
         if e.get("max_length"):
             item["max_length"] = e["max_length"]
+        if e.get("validate_as", "none") != "none":
+            item["validate_as"] = e["validate_as"]
+            item["hint"] = VALIDATORS[e["validate_as"]]["hint"]
         if e["type"] == "table":
             item["max_rows"] = e["max_rows"]
             item["columns"] = [{"key": col["key"], "label": col["label"], "data_type": col["data_type"]}

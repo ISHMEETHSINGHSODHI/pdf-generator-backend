@@ -120,6 +120,38 @@ class PayloadTests(SimpleTestCase):
         self.assertIn("name", clean)
 
 
+class EpicValidationTests(SimpleTestCase):
+    def setUp(self):
+        self.lay = layout(text_el(key="epic_number", required=True, validate_as="epic"))
+
+    def test_valid_and_normalised(self):
+        for given in ("PBA2405355", "pba2405355", "  PbA2405355 "):
+            clean, errors, _ = validate_payload(self.lay, {"epic_number": given})
+            self.assertEqual(errors, {}, given)
+            self.assertEqual(clean["epic_number"], "PBA2405355")
+        for other in ("PB2405355", "PBAA405355", "123ABC4567", "AB12", "X1Y2Z3W4"):
+            clean, errors, _ = validate_payload(self.lay, {"epic_number": other})
+            self.assertEqual(errors, {}, other)
+
+    def test_invalid(self):
+        for bad in ("PBA 2405355", "PBA-2405355", "PBA/2405355", "ABCDEFGH", "1234567890", "A1", "A1" * 11):
+            _, errors, _ = validate_payload(self.lay, {"epic_number": bad})
+            self.assertIn("PBA2405355", errors["epic_number"][0], bad)
+
+    def test_only_for_text_fields(self):
+        with self.assertRaises(LayoutError) as ctx:
+            layout(text_el(data_type="number", validate_as="epic"))
+        self.assertIn("elements[0].validate_as", ctx.exception.errors)
+        with self.assertRaises(LayoutError):
+            layout(text_el(validate_as="aadhaar"))
+
+    def test_sample_and_schema(self):
+        from rendering.layout import fields_schema
+        clean, errors, _ = validate_payload(self.lay, {}, fill_samples=True)
+        self.assertEqual(clean["epic_number"], "PBA2405355")
+        self.assertEqual(fields_schema(self.lay)[0]["validate_as"], "epic")
+
+
 class FormattingTests(SimpleTestCase):
     def test_indian_grouping(self):
         self.assertEqual(format_number(Decimal("12345678.5"), {"currency": "INR"}, currency=True), "₹1,23,45,678.50")

@@ -256,6 +256,19 @@ class ApiTests(APITestCase):
 
         self.assertEqual(self.client.get("/d/UNKNOWN1").status_code, 410)
 
+    def test_epic_link_is_normalised(self):
+        tpl = self.create_template(link_field="customer_name")
+        layout = Template.objects.get(pk=tpl["id"]).layout
+        layout["elements"][1]["validate_as"] = "epic"
+        self.client.patch(f"/api/v1/templates/{tpl['id']}/", {"layout": layout}, format="json")
+        self.publish(tpl)
+        body = self.client.get("/api/v1/generate/invoice/", {"customer_name": "pba2405355"}).json()
+        self.assertEqual(body["download_url"], "http://testserver/d/PBA2405355")
+        self.assertEqual(body["file_name"], "PBA2405355.pdf")
+        resp = self.client.get("/api/v1/generate/invoice/", {"customer_name": "PBA 240"})
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("PBA2405355", resp.json()["errors"]["customer_name"][0])
+
     def test_link_field_value_required_and_url_safe(self):
         self.publish(self.create_template(link_field="customer_name"))
         for bad in ("", "ABC 123", "../etc", "a?b"):

@@ -17,7 +17,7 @@ from functools import lru_cache
 from django.conf import settings
 from PIL import Image
 
-from .layout import variable_fields
+from .layout import VALIDATORS, variable_fields
 
 DATA_URI_RE = re.compile(r"^data:image/(png|jpe?g|webp|gif);base64,(?P<b64>[A-Za-z0-9+/=\s]+)$", re.S)
 ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP", "GIF"}
@@ -103,6 +103,19 @@ def _coerce_image(value) -> str:
     return f"data:image/{mime};base64,{base64.b64encode(raw).decode()}"
 
 
+def apply_validator(value: str, name: str | None) -> str:
+    """Normalise + check a text value against a named validator (layout.VALIDATORS)."""
+    rule = VALIDATORS.get(name or "none")
+    if not rule:
+        return value
+    v = value.strip()
+    if rule.get("normalise") == "upper":
+        v = v.upper()
+    if not re.match(rule["regex"], v):
+        raise FieldError(f"Must be a valid {rule['hint']}.")
+    return v
+
+
 def coerce(value, data_type: str, *, max_length: int = 500):
     if data_type in ("number", "currency"):
         return _coerce_number(value)
@@ -175,6 +188,8 @@ def sample_value(el: dict, *, for_docs: bool = False):
             {c["key"]: _sample_scalar(c["data_type"], f"{c['label']} {i}") for c in el["columns"]}
             for i in range(1, min(3, el["max_rows"]) + 1)
         ]
+    if el.get("validate_as", "none") in VALIDATORS:
+        return VALIDATORS[el["validate_as"]]["sample"]
     return _sample_scalar(el.get("data_type", "string"), el.get("label") or el["key"].replace("_", " ").title())
 
 
@@ -216,7 +231,10 @@ def validate_payload(layout: dict, data: dict, *, fill_samples: bool = False):
             elif el["type"] == "image":
                 clean[key] = coerce(value, "image")
             else:
-                clean[key] = coerce(value, el.get("data_type", "string"), max_length=el.get("max_length", 500))
+                v = coerce(value, el.get("data_type", "string"), max_length=el.get("max_length", 500))
+                if el["type"] == "text" and el.get("validate_as", "none") != "none":
+                    v = apply_validator(v, el["validate_as"])
+                clean[key] = v
         except FieldError as e:
             errors[key] = [str(e)]
 
