@@ -1,7 +1,7 @@
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve
 from rest_framework.routers import DefaultRouter
 
 from doc_templates.views import AssetViewSet, FontsView, PageSizesView, TemplateViewSet
@@ -26,6 +26,9 @@ urlpatterns = [
     path("d/<path:ref>", RefDownloadView.as_view(), name="document-by-ref"),
 ]
 
-if settings.DEBUG:
-    # In production serve MEDIA_ROOT (template assets) from nginx.
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+if settings.SERVE_MEDIA:
+    # Uploaded template images. django's static() helper only works with
+    # DEBUG=True, so register the view directly.
+    urlpatterns += [
+        re_path(rf"^{settings.MEDIA_URL.strip('/')}/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+    ]

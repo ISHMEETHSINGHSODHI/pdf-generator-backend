@@ -152,6 +152,19 @@ documents/        generate + download API, Redis storage, audit log
 tests/
 ```
 
+## Deploy on Render (backend) + Neon (Postgres) + Render Key Value (Redis)
+
+- **Build command:** `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput`
+- **Start command:** `gunicorn pdf_generator.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120`
+- **Environment:** set every key from `.env.example` in the Render dashboard (the `.env` file is not deployed).
+  `DJANGO_ALLOWED_HOSTS` = the Render domain, `TRUST_X_FORWARDED_PROTO=True`,
+  `CORS_ALLOWED_ORIGINS` = the Vercel URL, `DATABASE_CONN_MAX_AGE=0` for a Neon `-pooler` host.
+- **Uploads:** attach a Render Disk and set `MEDIA_ROOT` to its mount path, or uploaded images are
+  lost on every deploy/restart.
+- **Fonts:** Hindi/Devanagari text needs the Noto Devanagari font on the server; if it renders as
+  boxes, deploy with Docker and install `fonts-noto-core`.
+- **Frontend (Vercel):** set `VITE_API_BASE=https://<render-domain>/api/v1`.
+
 ## Production notes
 
 - Use a dedicated Redis DB for `DOCUMENTS_REDIS_URL` with `maxmemory-policy volatile-ttl`
