@@ -134,3 +134,4 @@ def store_by_ref(ref: str, content: bytes, content_type: str, file_name: str) ->
 def fetch_by_ref(ref: str) -> dict | None:
     ref = clean_ref(ref)
     return doc_cache().get(_ref_key(ref)) if ref else None
+
